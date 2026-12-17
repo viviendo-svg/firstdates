@@ -302,7 +302,6 @@ textarea#aIn{min-height:130px;resize:vertical;font-size:18px;margin-top:8px}
     </form>
   </div>
   <div class="card hide" id="play"></div>
-  <p id="editWrap" class="hide" style="text-align:center;margin:14px 0 0"><button class="btn s" id="edit2" type="button">Cambiar equipo o mesa</button></p>
   <p class="conn" id="tConn"><i></i><span>Conectando…</span></p>
 </div>
 
@@ -457,7 +456,7 @@ function Team(room){
     shown=sig;
     clearInterval(tmr);
     const has=me.team&&me.table;$('#join').classList.toggle('hide',!!has);$('#play').classList.toggle('hide',!has);
-    $('#who').textContent=has?'Mesa '+me.table+' · '+me.team:'';$('#editWrap').classList.toggle('hide',!has);if(!has)return;
+    $('#who').textContent=has?'Mesa '+me.table+' · '+me.team:'';if(!has)return;
     const play=$('#play');
     if(!st||!st.open){play.innerHTML=`<h2>READY!</h2><p class="big">Esperad a que empiece la prueba.</p>`;return}
     if(!sent[st.key]&&st.done&&st.done[me.tid]){const dv=st.done[me.tid];sent[st.key]=Array.isArray(dv)?{texts:dv,text:dv.join(' · '),ok:1,mate:1}:{text:dv,ok:1,mate:1};ls.set(K+'_s',sent)}
@@ -504,7 +503,6 @@ function Team(room){
   }
   const editBtn=()=>'<p style="text-align:center;margin:14px 0 0"><button class="btn s" id="edit" type="button">Cambiar equipo o mesa</button></p>';
   const bindEdit=()=>{const e=$('#edit');if(e)e.onclick=()=>{$('#join').classList.remove('hide');$('#play').classList.add('hide');$('#jTeam').focus()}};
-  $('#edit2').onclick=()=>{editing=true;$('#jTeam').value=me.team;$('#jTable').value=me.table;$('#join').classList.remove('hide');$('#play').classList.add('hide');$('#editWrap').classList.add('hide');$('#jTeam').focus()};
   $('#jTeam').value=me.team;$('#jTable').value=me.table;
   $('#jf').onsubmit=e=>{e.preventDefault();const t=$('#jTeam').value.trim(),m0=$('#jTable').value.trim(),m=(m0.match(/\d+/)||[m0])[0];if(!t||!m)return;editing=false;shown='';me.team=t;me.table=m;ls.set(K,me);
     if(st&&st.g)me.g=st.g;ls.set(K,me);sendJoin();draw()};
