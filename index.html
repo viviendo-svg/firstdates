@@ -289,6 +289,9 @@ td.a.long{font-size:16px;font-weight:600;line-height:1.35}
 .tctl.inf>:not(#tInf){display:none}
 #tTitle,#hTitle{display:none!important}
 #team .who{margin-top:2px}
+.mchips{display:grid;gap:5px;min-width:min(40vw,560px)}
+.mchip{max-width:none;width:100%;min-height:44px;display:flex;align-items:flex-start;gap:4px;overflow-wrap:break-word;word-break:normal;hyphens:auto;font-size:13px}
+.mchip b{flex:0 0 auto}
 textarea#aIn{min-height:130px;resize:vertical;font-size:18px;margin-top:8px}
 </style>
 </head>
@@ -670,7 +673,7 @@ function Host(){
       const B2=(act,txt,cls)=>`<button class="lk ${cls||''}" data-id="${a.id}" data-act="${act}">${txt}</button>`;
       const YN=`<span class="tg"><button data-id="${a.id}" data-act="ok" class="${a.ov===true?'a1':''}" title="Es correcta">✓</button><button data-id="${a.id}" data-act="ko" class="${a.ov===false?'a0':''}" title="No es correcta">✗</button></span>`;
       if(q.multi){
-        const chips='<div class="mchips">'+r.res.map((x,k)=>`<button class="mchip ${!x.t?'em':x.good?(x.ov==null&&x.auto===1?'fz':'ok'):'ko'}" data-id="${a.id}" data-k="${k}" title="Pulsa para cambiar"><b>${k+1}</b>${x.t?esc(x.t):'—'}</button>`).join('')+'</div>';
+        const chips='<div class="mchips" style="grid-template-columns:repeat('+r.res.length+',minmax(0,1fr))">'+r.res.map((x,k)=>`<button class="mchip ${!x.t?'em':x.good?(x.ov==null&&x.auto===1?'fz':'ok'):'ko'}" data-id="${a.id}" data-k="${k}" title="Pulsa para cambiar"><b>${k+1}</b>${x.t?esc(x.t):'—'}</button>`).join('')+'</div>';
         let st2=r.dup?'<span class="tag wait">2ª respuesta, no cuenta</span>':(a.ms>lim(q)&&!a.lateOk)?'<span class="tag late">Fuera de tiempo</span> '+B2('late','Dar por buena','strong'):`<span class="tag ok">${r.hits} de ${r.res.length} aciertos</span>`+(r.doubt?' <span class="tag fz">hay dudosas (amarillo)</span>':'')+(a.lateOk?' <span class="tag late">fuera de tiempo, aceptada</span> '+B2('undo','deshacer'):'');
         return `<tr class="${a.id===lastNew?'new':''}${r.dup?' dup':''}${r.doubt?' doubt':''}"><td class="tot">${r.dup?'':(TOT[a.tid]||0)}</td><td class="tm">${esc(a.team)}</td><td>${chips}</td><td class="n">${secs(a.ms)}</td><td>${st2}</td><td class="p">${r.pts?'+'+r.pts:'0'}</td><td class="mesa">${esc(a.table)}</td></tr>`}
       if(isJ(q)){const vals=[...new Set([...S.podium,S.rest].filter(n=>n>0))].sort((x,y)=>y-x);
