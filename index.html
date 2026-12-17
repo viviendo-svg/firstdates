@@ -566,7 +566,10 @@ function Host(){
       out.set(a.id,{dup,auto:0,good:(a.man||0)>0,late:a.ms>lim(q)&&!a.lateOk,pts:dup?0:(a.man||0),place:null})}return out}
     for(const a of [...q.ans].sort((x,y)=>x.ms-y.ms)){
       const dup=!!first[a.tid];if(!dup)first[a.tid]=1;
-      const auto=check(a.text,q.correct,!q.multi&&/emoji/i.test(B(q).p));const good=a.ov!=null?a.ov:auto>0;
+      const auto=check(a.text,q.correct,!q.multi&&/emoji/i.test(B(q).p));
+      /* Tipo test (A/B/C/D): solo cuenta la letra exacta, sin dar por buena ni aceptar fuera de tiempo */
+      if(OPTS(B(q).o)){const L=String(q.correct||'').trim().toUpperCase();out.set(a.id,{dup,auto,mc:1,good:!!L&&String(a.text||'').trim().toUpperCase()===L,late:a.ms>lim(q),pts:0,place:null});continue}
+      const good=a.ov!=null?a.ov:auto>0;
       out.set(a.id,{dup,auto,good,late:a.ms>lim(q)&&!a.lateOk,pts:0,place:null});
     }
     let i=0;for(const a of [...q.ans].sort((x,y)=>x.ms-y.ms)){const r=out.get(a.id);if(!r.dup&&r.good&&!r.late){r.place=++i;r.pts=i<=S.podium.length?S.podium[i-1]:S.rest}}
@@ -681,6 +684,8 @@ function Host(){
         const st3=r.dup?'<span class="tag wait">2ª respuesta, no cuenta</span>':(r.late?'<span class="tag late">Fuera de tiempo</span> ':'')+PP;
         return `<tr class="${a.id===lastNew?'new':''}${r.dup?' dup':''}"><td class="tot">${r.dup?'':(TOT[a.tid]||0)}</td><td class="tm">${esc(a.team)}</td><td class="a long">${esc(a.text)}</td><td class="n">${secs(a.ms)}</td><td>${st3}</td><td class="p">${r.pts?'+'+r.pts:'0'}</td><td class="mesa">${esc(a.table)}</td></tr>`}
       let st,doubt=false;
+      if(r.mc){st=r.dup?'<span class="tag wait">2ª respuesta, no cuenta</span>':r.late?'<span class="tag late">Fuera de tiempo</span>':!q.correct?'<span class="tag fz">Falta marcar la correcta</span>':r.good?'<span class="tag ok">✓ Correcta</span>':'<span class="tag ko">✗ Incorrecta</span>';
+        return `<tr class="${a.id===lastNew?'new':''}${r.dup?' dup':''}"><td class="tot">${r.dup?'':(TOT[a.tid]||0)}</td><td class="tm">${esc(a.team)}</td><td class="a">${esc(optLabel(B(q).o,a.text))}</td><td class="n">${secs(a.ms)}</td><td>${st}</td><td class="p">${r.pts?'+'+r.pts:'0'}</td><td class="mesa">${esc(a.table)}</td></tr>`}
       if(r.dup)st='<span class="tag wait">2ª respuesta, no cuenta</span>';
       else if(a.ms>lim(q)&&!a.lateOk)st='<span class="tag late">Fuera de tiempo</span> '+B2('late','Dar por buena','strong');
       else if(a.ov!=null)st=(a.ov?'<span class="tag ok">✓ Correcta</span>':'<span class="tag ko">✗ Incorrecta</span>')+(a.lateOk?' <span class="tag late">fuera de tiempo, aceptada</span>':'')+' '+B2('undo','deshacer');
