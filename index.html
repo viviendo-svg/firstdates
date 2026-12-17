@@ -431,13 +431,13 @@ function Team(room){
     $('#cOk').onclick=()=>{const v=get();if(v)sendOne(v)};
     $('#cNo').onclick=()=>{c.innerHTML='';if(sb)sb.classList.remove('hide');document.querySelectorAll('.opt.sel').forEach(x=>x.classList.remove('sel'))};
     setTimeout(()=>c.scrollIntoView({behavior:'smooth',block:'center'}),30)};
-  const sendJoin=()=>{if(online&&me.team&&me.table)cli.publish(T+'join',JSON.stringify({tid:me.tid,team:me.team,table:me.table}),{qos:1})};
+  const sendJoin=()=>{if(online&&me.team&&me.table&&st&&st.g&&me.g===st.g)cli.publish(T+'join',JSON.stringify({tid:me.tid,team:me.team,table:me.table}),{qos:1})};
   const onTeamMsg=(t,m)=>{
     if(t===T+'state'){
       if(m.g&&me.g&&me.g!==m.g){me={tid:me.tid,team:'',table:'',g:m.g};ls.set(K,me);sent={};ls.set(K+'_s',sent);shown=''}
-      if(m.g&&!me.g){me.g=m.g;ls.set(K,me)}
-      if(m.hs&&m.hs!==lastHs){lastHs=m.hs;sendJoin()}
-      st=m;if(m.title)$('#tTitle').textContent=m.title;
+      if(m.g&&!me.g){if(me.team&&!me.pend){me.team='';me.table=''}me.g=m.g;delete me.pend;ls.set(K,me);shown=''}
+      st=m;if(m.hs&&m.hs!==lastHs){lastHs=m.hs;sendJoin()}
+      if(m.title)$('#tTitle').textContent=m.title;
       if(m.open){curKey=m.key;localStart=performance.now()-Math.max(0,+m.elapsed||0)}draw();return}
     if(m.type==='join'){if(m.team&&(m.team!==me.team||m.table!==me.table)){me.team=m.team;me.table=m.table;ls.set(K,me);shown='';draw()}return}
     if(m.key&&sent[m.key]){const x=sent[m.key];x.ok=m.late?2:1;if(Array.isArray(m.team)){if(m.team.join('|')!==(x.texts||[]).join('|')){x.texts=m.team;x.text=m.team.join(' · ');x.mate=1}}else if(m.team&&m.team!==x.text){x.text=m.team;x.mate=1}ls.set(K+'_s',sent);shown='';draw()}
@@ -450,6 +450,7 @@ function Team(room){
   addBroker(0);setTimeout(()=>{if(!online)addBroker(1)},7000);
   function draw(){
     if(editing)return;
+    if(!st&&me.team&&me.table){shown='';$('#join').classList.add('hide');$('#who').textContent='';const pl=$('#play');pl.classList.remove('hide');pl.innerHTML='<h2>Conectando…</h2><p class="big">Un momento, estamos entrando en el concurso.</p>';return}
     const has0=me.team&&me.table;
     const sig=!has0?'join':!st||!st.open?'wait':(sent[st.key]||(st.done&&st.done[me.tid]))?'sent:'+st.key+':'+(sent[st.key]?sent[st.key].ok:'m'):st.paused?'pause:'+st.key:'ask:'+st.key;
     if(sig===shown&&sig.startsWith('ask:')&&($('#aIn')||$('#mf')||$('.opts')))return;
@@ -504,8 +505,7 @@ function Team(room){
   const editBtn=()=>'<p style="text-align:center;margin:14px 0 0"><button class="btn s" id="edit" type="button">Cambiar equipo o mesa</button></p>';
   const bindEdit=()=>{const e=$('#edit');if(e)e.onclick=()=>{$('#join').classList.remove('hide');$('#play').classList.add('hide');$('#jTeam').focus()}};
   $('#jTeam').value=me.team;$('#jTable').value=me.table;
-  $('#jf').onsubmit=e=>{e.preventDefault();const t=$('#jTeam').value.trim(),m0=$('#jTable').value.trim(),m=(m0.match(/\d+/)||[m0])[0];if(!t||!m)return;editing=false;shown='';me.team=t;me.table=m;ls.set(K,me);
-    if(st&&st.g)me.g=st.g;ls.set(K,me);sendJoin();draw()};
+  $('#jf').onsubmit=e=>{e.preventDefault();const t=$('#jTeam').value.trim(),m0=$('#jTable').value.trim(),m=(m0.match(/\d+/)||[m0])[0];if(!t||!m)return;editing=false;shown='';me.team=t;me.table=m;if(st&&st.g){me.g=st.g;delete me.pend}else me.pend=1;ls.set(K,me);sendJoin();draw()};
   draw();
 }
 
@@ -530,6 +530,8 @@ function Host(){
   const doneMap=()=>{const d={};if(!isOpen())return d;const q=Q(),k=key();for(const a of q.ans)if(a.key===k&&!d[a.tid])d[a.tid]=a.texts||a.text;for(const t in (S.alias||{}))if(d[S.alias[t]])d[t]=d[S.alias[t]];return d};
   const publishState=()=>pub('state',{judged:isJ(Q()),multi:!!Q().multi,n:(Q().items||EMO()).length,done:doneMap(),g:S.g,hs,title:S.title,q:S.cur+1,text:B(Q()).t,opts:B(Q()).o,open:!!isOpen(),key:key(),dur:qd(Q()),elapsed:el(Q())-(Q().extra||0),extra:Q().extra||0,paused:!!Q().pausedAt},true);
   if(!Array.isArray(S.bank)||!S.bank.length)S.bank=BANK;
+  /* Si el guion de la web ha cambiado, cargarlo y rellenar las respuestas correctas que falten */
+  const BANK_V=2;if(S.bankV!==BANK_V){S.bank=BANK;S.bankV=BANK_V;S.qs.forEach(q=>{if(!q.multi&&q.b!=null&&S.bank[q.b]&&!q.correct)q.correct=S.bank[q.b].a})}
   const EMO=()=>S.bank.map((x,i)=>i).filter(i=>/emoji/i.test(S.bank[i].p));
   const B=q=>q.multi?{p:'Prueba 5 · Los emojis',t:'Escribid las '+(q.items||EMO()).length+' canciones de los emojis',o:'',a:''}:(S.bank[q.b]||{p:'',t:'Elige una pregunta',o:'',a:''});
   const isJ=q=>!q.multi&&/confesi/i.test(B(q).p);
@@ -732,7 +734,7 @@ function Host(){
       S.dur=Math.max(5,+d.querySelector('#mDur').value||30);S.podium=d.querySelector('#mPod').value.split(/[,; ]+/).map(Number).filter(n=>isFinite(n)&&n>=0);
       S.rest=Math.max(0,+d.querySelector('#mRest').value||0);S.title=d.querySelector('#mTit').value.trim()||'FIRST DATES · TEAM EDITION';$('#hTitle').textContent=S.title;save();publishState();draw()});
   $('#bNew').onclick=()=>modal('<p style="margin:0;font-size:18px">¿Empezar un concurso nuevo? Se borran respuestas, equipos y puntos. El QR sigue siendo el mismo: los equipos vuelven a poner mesa y nombre. Las preguntas del guion se mantienen.</p>',()=>{
-    screen='lobby';S=Object.assign({},DEF,{title:S.title,dur:S.dur,podium:S.podium,rest:S.rest,bank:S.bank,room:S.room,g:rid(4),teams:{},qs:[{b:null,correct:'',startAt:0,closed:false,ans:[]}]});save();draw();start()});
+    screen='lobby';S=Object.assign({},DEF,{title:S.title,dur:S.dur,podium:S.podium,rest:S.rest,bank:S.bank,bankV:S.bankV,room:S.room,g:rid(4),teams:{},qs:[{b:null,correct:'',startAt:0,closed:false,ans:[]}]});save();draw();start()});
   document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea'))return;if(e.key==='Enter'||e.key===' '){if(screen==='lobby'){e.preventDefault();go('q');return}if(screen!=='q')return;const b=$('#aStart')||$('#aPause')||$('#aResume')||$('#aNext');if(b&&b.disabled)return;if(b){e.preventDefault();b.click()}}});
 
   $('#hTitle').textContent=S.title;save();draw();start();if(isOpen())runTick();
