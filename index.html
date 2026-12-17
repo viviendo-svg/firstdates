@@ -282,6 +282,10 @@ td.a.long{font-size:16px;font-weight:600;line-height:1.35}
 .opt.sel{background:#ffe3e8;border-color:var(--red)}
 #conf .mconf{margin-top:12px}
 #conf .rans{font-size:clamp(20px,6vw,26px)}
+.tctl{flex-wrap:wrap;justify-content:center}
+.tctl #tInf{flex-basis:100%;height:38px;font-size:14px}
+.tctl #tInf.on{background:var(--red);border-color:var(--red);color:#fff}
+.tctl.inf>:not(#tInf){display:none}
 textarea#aIn{min-height:130px;resize:vertical;font-size:18px;margin-top:8px}
 </style>
 </head>
@@ -336,7 +340,7 @@ textarea#aIn{min-height:130px;resize:vertical;font-size:18px;margin-top:8px}
       <div id="vQ" class="hide">
         <div class="card ctrl">
           <div class="qn"><button id="prev" title="Pregunta anterior">◀</button><span id="qLabel">Ronda 1</span><button id="nextView" title="Pregunta siguiente">▶</button></div>
-          <div class="cbox"><div class="clock" id="clock">30<small>segundos</small></div><div class="tctl" id="tctl"><button type="button" data-d="-5" aria-label="Quitar 5 segundos">−5</button><label class="tin"><input id="tdur" type="number" min="5" max="300" inputmode="numeric" aria-label="Segundos de la pregunta"> s</label><button type="button" data-d="5" aria-label="Añadir 5 segundos">+5</button></div></div>
+          <div class="cbox"><div class="clock" id="clock">30<small>segundos</small></div><div class="tctl" id="tctl"><button type="button" data-d="-5" aria-label="Quitar 5 segundos">−5</button><label class="tin"><input id="tdur" type="number" min="5" max="300" inputmode="numeric" aria-label="Segundos de la pregunta"> s</label><button type="button" data-d="5" aria-label="Añadir 5 segundos">+5</button><button type="button" id="tInf" title="Sin límite: la pregunta queda abierta hasta que pulses Cerrar">∞ Sin tiempo</button></div></div>
           <div id="actions"></div>
           <div class="ctrl2">
             <div><label style="margin-top:0">Elige la pregunta</label><div id="pick"></div></div>
@@ -523,12 +527,12 @@ function Host(){
   const Q=()=>S.qs[S.cur];
   const isOpen=()=>Q().startAt&&!Q().closed;
   const qd=q=>q.dur||S.dur;
-  const lim=q=>qd(q)*1000+(q.extra||0);
+  const lim=q=>q.notime?Infinity:qd(q)*1000+(q.extra||0);
   const el=q=>q.startAt?((q.pausedAt||Date.now())-q.startAt-(q.pausedTotal||0)):0;
   const key=()=>S.cur+'_'+(Q().kid||Q().startAt);
   const pub=(sub,o,r)=>{hcls.forEach((c,i)=>{if(c&&honl[i])c.publish(T()+sub,JSON.stringify(o),{qos:1,retain:!!r})})};
   const doneMap=()=>{const d={};if(!isOpen())return d;const q=Q(),k=key();for(const a of q.ans)if(a.key===k&&!d[a.tid])d[a.tid]=a.texts||a.text;for(const t in (S.alias||{}))if(d[S.alias[t]])d[t]=d[S.alias[t]];return d};
-  const publishState=()=>pub('state',{judged:isJ(Q()),multi:!!Q().multi,n:(Q().items||EMO()).length,done:doneMap(),g:S.g,hs,title:S.title,q:S.cur+1,text:B(Q()).t,opts:B(Q()).o,open:!!isOpen(),key:key(),dur:qd(Q()),elapsed:el(Q())-(Q().extra||0),extra:Q().extra||0,paused:!!Q().pausedAt},true);
+  const publishState=()=>pub('state',{judged:isJ(Q()),multi:!!Q().multi,n:(Q().items||EMO()).length,done:doneMap(),g:S.g,hs,title:S.title,q:S.cur+1,text:B(Q()).t,opts:B(Q()).o,open:!!isOpen(),key:key(),dur:qd(Q()),elapsed:el(Q())-(Q().extra||0),extra:Q().extra||0,paused:false},true);
   if(!Array.isArray(S.bank)||!S.bank.length)S.bank=BANK;
   /* Si el guion de la web ha cambiado, cargarlo y rellenar las respuestas correctas que falten */
   const BANK_V=2;if(S.bankV!==BANK_V){S.bank=BANK;S.bankV=BANK_V;S.qs.forEach(q=>{if(!q.multi&&q.b!=null&&S.bank[q.b]&&!q.correct)q.correct=S.bank[q.b].a})}
@@ -591,6 +595,8 @@ function Host(){
     if(prev){pub('ack/'+m.tid,{key:m.key,team:prev.texts||prev.text});return}
     {
       const hostMs=el(q);let ms=+m.ms;if(!isFinite(ms))ms=hostMs;ms=Math.max(0,Math.round(Math.min(Math.max(ms,hostMs-120000),hostMs)));
+      /* En pausa (solo interna): el reloj está parado, se conserva el orden de llegada */
+      if(q.pausedAt&&ms>=hostMs)ms=hostMs+Math.min(999,Math.round((Date.now()-q.pausedAt)/1000));
       const texts=Array.isArray(m.texts)?m.texts.slice(0,12).map(x=>String(x||'').slice(0,80)):null;
       const id=rid(8);q.ans.push({id,tid:cid,key:m.key,team:S.teams[cid].team,table:S.teams[cid].table,text:texts?texts.filter(Boolean).join(' · '):String(m.text||'').slice(0,300),texts,ovs:[],ms,ov:null});
       lastNew=id;save();if(S.view===qi&&screen==='q')draw();publishState();
@@ -605,14 +611,15 @@ function Host(){
   function pause(){const q=Q();if(!isOpen()||q.pausedAt)return;q.pausedAt=Date.now();save();publishState();draw()}
   function resume(){const q=Q();if(!q.pausedAt)return;q.pausedTotal=(q.pausedTotal||0)+(Date.now()-q.pausedAt);q.pausedAt=0;save();publishState();draw();runTick()}
   function restart(){const q=Q();if(!isOpen())return;if(q.pausedAt){q.pausedTotal=(q.pausedTotal||0)+(Date.now()-q.pausedAt);q.pausedAt=0}q.extra=el(q);save();publishState();draw();runTick()}
-  function begin(){const q=Q();if(q.multi)q.items=EMO();q.dur=S.dur;q.startAt=Date.now();q.kid=q.startAt;q.pausedAt=0;q.pausedTotal=0;q.extra=0;q.closed=false;q.ans=[];S.view=S.cur;save();publishState();draw();runTick()}
+  function begin(){const q=Q();if(q.multi)q.items=EMO();q.dur=S.dur;q.notime=!!S.notime;q.startAt=Date.now();q.kid=q.startAt;q.pausedAt=0;q.pausedTotal=0;q.extra=0;q.closed=false;q.ans=[];S.view=S.cur;save();publishState();draw();runTick()}
   function close(){const q=Q();if(q.pausedAt){q.pausedTotal=(q.pausedTotal||0)+(Date.now()-q.pausedAt);q.pausedAt=0}q.closed=true;save();publishState();draw()}
   function next(){if(isOpen())Q().closed=true;S.cur=S.qs.length;S.qs.push({b:null,correct:'',startAt:0,closed:false,ans:[]});S.view=S.cur;save();publishState();draw()}
   function runTick(){clearInterval(tick);let n=0;tick=setInterval(()=>{if(!isOpen()){clearInterval(tick);return}if(S.view===S.cur&&screen==='q')drawClock();if(++n%12===0)publishState()},200)}
   function drawClock(){
     const q=S.qs[S.view],el_=$('#clock');
-    if(!q.startAt){el_.innerHTML=S.dur+'<small>segundos</small>';el_.style.fontSize='';el_.classList.remove('warn');return}
+    if(!q.startAt){el_.innerHTML=S.notime?'∞<small>sin tiempo</small>':S.dur+'<small>segundos</small>';el_.style.fontSize='';el_.classList.remove('warn');return}
     if(S.view===S.cur&&isOpen()){const left=lim(q)-el(q);
+      if(q.notime){const e=Math.floor(el(q)/1000);el_.innerHTML=(q.pausedAt?'⏸ ':'')+Math.floor(e/60)+':'+String(e%60).padStart(2,'0')+'<small>'+(q.pausedAt?'en pausa':'sin tiempo')+'</small>';el_.style.fontSize='';el_.classList.remove('warn');return}
       if(q.pausedAt){el_.innerHTML='⏸ '+Math.max(0,Math.ceil(left/1000))+'<small>en pausa</small>';el_.style.fontSize='';el_.classList.add('warn');return}
       if(left>0){el_.innerHTML=Math.ceil(left/1000)+'<small>segundos</small>';el_.classList.toggle('warn',left<5000)}
       else{const ae=$('#aEnd');if(ae)ae.remove();el_.innerHTML='¡TIEMPO!';el_.style.fontSize='34px';el_.classList.add('warn');return}
@@ -644,9 +651,11 @@ function Host(){
     const act=$('#actions');
     if(!live)act.innerHTML=`<button class="btn go" id="aBack">Volver a la actual</button>`;
     else if(!q.startAt)act.innerHTML=`<button class="btn go" id="aStart"${q.b==null?' disabled title="Elige primero una pregunta"':''}>▶ EMPEZAR</button>`;
-    else if(!q.closed)act.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${q.pausedAt?'<button class="btn go" id="aResume">▶ Seguir</button>':'<button class="btn go" id="aPause" style="background:#fff;color:#1d1d1b;border:2px solid #1d1d1b">⏸ Pausar</button>'}<button class="btn go" id="aEnd" style="background:#fff;color:#c0352b;border:2px solid #c0352b">⏹ Acabar tiempo</button><button class="btn go" id="aRestart" style="background:#fff;color:#1d1d1b;border:2px solid #1d1d1b" title="Vuelve a poner el tiempo completo; las respuestas recibidas se mantienen">↺ Reiniciar tiempo</button><button class="btn go red" id="aClose">■ Cerrar</button></div>`;
+    else if(!q.closed)act.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${q.pausedAt?'<button class="btn go" id="aResume">▶ Seguir</button>':'<button class="btn go" id="aPause" title="Para solo tu reloj: los equipos siguen viendo la pregunta y pueden responder" style="background:#fff;color:#1d1d1b;border:2px solid #1d1d1b">⏸ Pausar</button>'}<button class="btn go" id="aEnd" style="background:#fff;color:#c0352b;border:2px solid #c0352b">⏹ Acabar tiempo</button><button class="btn go" id="aRestart" style="background:#fff;color:#1d1d1b;border:2px solid #1d1d1b" title="Vuelve a poner el tiempo completo; las respuestas recibidas se mantienen">↺ Reiniciar tiempo</button><button class="btn go red" id="aClose">■ Cerrar</button></div>`;
     else act.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn go" id="aReopen" style="background:#fff;color:#1d1d1b;border:2px solid #1d1d1b">↺ Reabrir pregunta</button><button class="btn go" id="aNext">Siguiente pregunta →</button></div>`;
     $('#tctl').classList.toggle('hide',!live||(q.startAt&&q.closed));
+    {const inf=live&&q.startAt&&!q.closed?!!q.notime:!!S.notime;$('#tctl').classList.toggle('inf',inf);$('#tInf').classList.toggle('on',inf);$('#tInf').textContent=inf?'∞ Sin tiempo (activado)':'∞ Sin tiempo';
+      if(live&&q.startAt&&!q.closed&&q.notime){const x=$('#aEnd'),y=$('#aRestart');if(x)x.remove();if(y)y.remove()}}
     const bind=(id,fn)=>{const e=$('#'+id);if(e)e.onclick=fn};
     bind('aBack',()=>{S.view=S.cur;save();draw()});bind('aStart',begin);bind('aClose',close);bind('aPause',pause);bind('aResume',resume);bind('aRestart',restart);bind('aEnd',endTime);bind('aNext',next);bind('aReopen',reopen);
     if(document.activeElement!==$('#tdur'))$('#tdur').value=(S.view===S.cur&&Q().startAt?qd(Q()):S.dur);
@@ -702,6 +711,7 @@ function Host(){
   document.querySelector('.nmesas').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setN((S.ntables||50)+(+b.dataset.m))};
   $('#tdur').onchange=e=>{const v=+e.target.value;if(v>0&&S.view===S.cur)setDur(v);else draw()};
   $('#tdur').onkeydown=e=>{if(e.key==='Enter'){e.target.blur()}};
+  $('#tInf').onclick=e=>{e.stopPropagation();if(S.view!==S.cur)return;S.notime=!S.notime;const q=Q();if(isOpen()){if(q.notime&&!S.notime){q.extra=el(q)}q.notime=S.notime}save();publishState();draw();if(isOpen())runTick()};
   $('#tctl').onclick=e=>{const b=e.target.closest('[data-d]');if(!b||S.view!==S.cur)return;const q=Q();setDur((q.startAt&&!q.closed?qd(q):S.dur)+(+b.dataset.d))};
   $('#pick').onclick=e=>{const t=e.target.closest('.tile');if(!t)return;const q=S.qs[S.view];if(q.startAt||S.view!==S.cur)return;
     const long=!!t.dataset.multi||/confesi/i.test((S.bank[+t.dataset.b]||{}).p);
@@ -734,7 +744,7 @@ function Host(){
       S.dur=Math.max(5,+d.querySelector('#mDur').value||30);S.podium=d.querySelector('#mPod').value.split(/[,; ]+/).map(Number).filter(n=>isFinite(n)&&n>=0);
       S.rest=Math.max(0,+d.querySelector('#mRest').value||0);S.title=d.querySelector('#mTit').value.trim()||'FIRST DATES · TEAM EDITION';$('#hTitle').textContent=S.title;save();publishState();draw()});
   $('#bNew').onclick=()=>modal('<p style="margin:0;font-size:18px">¿Empezar un concurso nuevo? Se borran respuestas, equipos y puntos. El QR sigue siendo el mismo: los equipos vuelven a poner mesa y nombre. Las preguntas del guion se mantienen.</p>',()=>{
-    screen='lobby';S=Object.assign({},DEF,{title:S.title,dur:S.dur,podium:S.podium,rest:S.rest,bank:S.bank,bankV:S.bankV,room:S.room,g:rid(4),teams:{},qs:[{b:null,correct:'',startAt:0,closed:false,ans:[]}]});save();draw();start()});
+    screen='lobby';S=Object.assign({},DEF,{title:S.title,dur:S.dur,notime:S.notime,podium:S.podium,rest:S.rest,bank:S.bank,bankV:S.bankV,room:S.room,g:rid(4),teams:{},qs:[{b:null,correct:'',startAt:0,closed:false,ans:[]}]});save();draw();start()});
   document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea'))return;if(e.key==='Enter'||e.key===' '){if(screen==='lobby'){e.preventDefault();go('q');return}if(screen!=='q')return;const b=$('#aStart')||$('#aPause')||$('#aResume')||$('#aNext');if(b&&b.disabled)return;if(b){e.preventDefault();b.click()}}});
 
   $('#hTitle').textContent=S.title;save();draw();start();if(isOpen())runTick();
