@@ -628,7 +628,7 @@ function Host(){
     const q=S.qs[S.view],el_=$('#clock');
     if(!q.startAt){el_.innerHTML=S.notime?'∞<small>sin tiempo</small>':S.dur+'<small>segundos</small>';el_.style.fontSize='';el_.classList.remove('warn');return}
     if(S.view===S.cur&&isOpen()){const left=lim(q)-el(q);
-      if(q.notime){const e=Math.floor(el(q)/1000);el_.innerHTML=(q.pausedAt?'⏸ ':'')+Math.floor(e/60)+':'+String(e%60).padStart(2,'0')+'<small>'+(q.pausedAt?'en pausa':'sin tiempo')+'</small>';el_.style.fontSize='';el_.classList.remove('warn');return}
+      if(q.notime){el_.innerHTML='0<small>sin tiempo</small>';el_.style.fontSize='';el_.classList.remove('warn');return}
       if(q.pausedAt){el_.innerHTML='⏸ '+Math.max(0,Math.ceil(left/1000))+'<small>en pausa</small>';el_.style.fontSize='';el_.classList.add('warn');return}
       if(left>0){el_.innerHTML=Math.ceil(left/1000)+'<small>segundos</small>';el_.classList.toggle('warn',left<5000)}
       else{const ae=$('#aEnd');if(ae)ae.remove();el_.innerHTML='¡TIEMPO!';el_.style.fontSize='34px';el_.classList.add('warn');return}
@@ -664,7 +664,7 @@ function Host(){
     else act.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn go" id="aReopen" style="background:#fff;color:#1d1d1b;border:2px solid #1d1d1b">↺ Reabrir pregunta</button><button class="btn go" id="aNext">Siguiente pregunta →</button></div>`;
     $('#tctl').classList.toggle('hide',!live||(q.startAt&&q.closed));
     {const inf=live&&q.startAt&&!q.closed?!!q.notime:!!S.notime;$('#tctl').classList.toggle('inf',inf);$('#tInf').classList.toggle('on',inf);$('#tInf').textContent=inf?'∞ Sin tiempo (activado)':'∞ Sin tiempo';
-      if(live&&q.startAt&&!q.closed&&q.notime){const x=$('#aEnd'),y=$('#aRestart');if(x)x.remove();if(y)y.remove()}}
+      if(live&&q.startAt&&!q.closed&&q.notime){for(const id of ['#aEnd','#aRestart','#aPause','#aResume']){const x=$(id);if(x)x.remove()}}}
     const bind=(id,fn)=>{const e=$('#'+id);if(e)e.onclick=fn};
     bind('aBack',()=>{S.view=S.cur;save();draw()});bind('aStart',begin);bind('aClose',close);bind('aPause',pause);bind('aResume',resume);bind('aRestart',restart);bind('aEnd',endTime);bind('aNext',next);bind('aReopen',reopen);
     if(document.activeElement!==$('#tdur'))$('#tdur').value=(S.view===S.cur&&Q().startAt?qd(Q()):S.dur);
@@ -724,7 +724,9 @@ function Host(){
   document.querySelector('.nmesas').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setN((S.ntables||50)+(+b.dataset.m))};
   $('#tdur').onchange=e=>{const v=+e.target.value;if(v>0&&S.view===S.cur)setDur(v);else draw()};
   $('#tdur').onkeydown=e=>{if(e.key==='Enter'){e.target.blur()}};
-  $('#tInf').onclick=e=>{e.stopPropagation();if(S.view!==S.cur)return;S.notime=!S.notime;const q=Q();if(isOpen()){if(q.notime&&!S.notime){q.extra=el(q)}q.notime=S.notime}save();publishState();draw();if(isOpen())runTick()};
+  $('#tInf').onclick=e=>{e.stopPropagation();if(S.view!==S.cur)return;S.notime=!S.notime;const q=Q();if(isOpen()){if(q.pausedAt){q.pausedTotal=(q.pausedTotal||0)+(Date.now()-q.pausedAt);q.pausedAt=0}
+    /* Al volver a poner tiempo: tiempo completo y parado, hasta que pulses ▶ Seguir */
+    if(q.notime&&!S.notime){q.extra=el(q);q.pausedAt=Date.now()}q.notime=S.notime}save();publishState();draw();if(isOpen())runTick()};
   $('#tctl').onclick=e=>{const b=e.target.closest('[data-d]');if(!b||S.view!==S.cur)return;const q=Q();setDur((q.startAt&&!q.closed?qd(q):S.dur)+(+b.dataset.d))};
   $('#pick').onclick=e=>{const t=e.target.closest('.tile');if(!t)return;const q=S.qs[S.view];if(q.startAt||S.view!==S.cur)return;
     const long=!!t.dataset.multi||/confesi/i.test((S.bank[+t.dataset.b]||{}).p);
